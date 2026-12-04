@@ -1,0 +1,103 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Marketing Numbers · Jay's</title>
+<style>
+:root{--navy:#0B1F3A;--navy2:#13305A;--orange:#F58220;--teal:#12A99A;--bg:#0E1726;--card:#16233A;--line:#2A3B58;--tx:#EAF0F8;--mute:#9AAAC2;--red:#E5534B}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--tx);font:16px/1.4 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif}
+header{background:linear-gradient(90deg,var(--navy),var(--navy2));padding:16px 18px;border-bottom:3px solid var(--orange)}
+header h1{margin:0;font-size:20px;letter-spacing:.5px}
+header .who{color:var(--mute);font-size:13px;margin-top:2px}
+main{max-width:760px;margin:0 auto;padding:16px}
+select{background:var(--card);color:var(--tx);border:1px solid var(--line);border-radius:8px;padding:9px 10px;font-size:16px;margin-bottom:12px}
+.grid{display:grid;grid-template-columns:1.2fr 1fr 1fr;gap:8px;align-items:center}
+.grid .h{color:var(--mute);font-size:12px;text-transform:uppercase;letter-spacing:.5px}
+.money{display:flex;align-items:center;background:#0C1524;border:1px solid var(--line);border-radius:10px;padding:0 10px}
+.money span{color:var(--mute);margin-right:3px}
+.money input{flex:1;min-width:0;background:none;border:0;color:var(--tx);font-size:18px;padding:10px 0;outline:none}
+.lab{font-weight:600}
+.lab small{display:block;color:var(--mute);font-weight:400;font-size:12px}
+textarea{width:100%;background:#0C1524;color:var(--tx);border:1px solid var(--line);border-radius:10px;padding:10px;font:inherit;margin-top:6px}
+.final{display:flex;gap:10px;align-items:flex-start;background:var(--card);border:1px solid var(--line);border-radius:12px;padding:12px 14px;margin:16px 0}
+.final input{width:22px;height:22px;margin-top:2px}
+.final b{display:block}.final small{color:var(--mute)}
+button{background:var(--orange);color:#1b0f00;border:0;border-radius:10px;font-weight:800;font-size:17px;padding:13px 26px;cursor:pointer}
+button:disabled{opacity:.5}
+.msg{margin-top:10px;min-height:20px;color:var(--teal)}.err{color:var(--red)}
+.note{color:var(--mute);font-size:13px;margin:0 0 14px}
+.tot{margin-top:6px;color:var(--mute);font-size:13px}
+</style></head><body>
+<header><h1>MARKETING NUMBERS</h1><div class="who" id="who">Signing in…</div></header>
+<main>
+<p class="note">Enter a month's marketing <b>spend</b> and the <b>total completed marketing revenue</b> for each channel. Tick "final" when the month is done and the numbers should show on the Marketing board (a half-entered month would make the return look wrong).</p>
+<select id="m"></select><span id="status" class="note" style="margin-left:10px"></span>
+<div class="grid" id="grid"></div>
+<div class="tot" id="tot"></div>
+<div class="final"><input type="checkbox" id="final"><label for="final"><b>These numbers are final — show this month on the board</b><small>Leave unticked while you're still entering. You can come back and change anything later.</small></label></div>
+<button id="save">Save month</button><div class="msg" id="msg"></div>
+</main>
+<script>
+const BUCKETS=[["PPC","PPC","HVAC + Plumbing combined"],["Paid Social","Paid Social",""],["Website / SEO","Website / SEO",""],["Google LSA","Google LSA",""],["Direct Mail","Direct Mail",""],["Organic","Organic","No spend"]];
+const $=s=>document.querySelector(s);
+const when=iso=>new Date(iso).toLocaleString("en-US",{timeZone:"America/New_York",month:"short",day:"numeric",hour:"numeric",minute:"2-digit"});
+let ALL={months:{}};
+async function api(path,opts){
+  const r=await fetch(path,Object.assign({credentials:"same-origin",headers:{"content-type":"application/json"}},opts));
+  if(r.status===401) throw new Error("Please reload the page and sign in.");
+  const j=await r.json().catch(()=>({}));
+  if(!r.ok) throw new Error(j.error||("Error "+r.status));
+  return j;
+}
+const toNum=v=>{v=String(v||"").replace(/[$,\s]/g,"");return v===""?null:v};
+const show=n=>n==null||n===0?"":Number(n).toLocaleString("en-US",{maximumFractionDigits:2});
+function months(){
+  const out=[],d=new Date();d.setDate(1);
+  for(let i=0;i<14;i++){out.push(d.toISOString().slice(0,7));d.setMonth(d.getMonth()-1)}
+  return out;
+}
+function build(){
+  $("#m").innerHTML=months().map((k,i)=>{
+    const [y,mo]=k.split("-");const name=new Date(y,mo-1,1).toLocaleString("en-US",{month:"long",year:"numeric"});
+    return `<option value="${k}">${name}${i===0?" (current)":""}</option>`}).join("");
+  $("#m").value=months()[1];
+  $("#grid").innerHTML='<div class="h">Channel</div><div class="h">Spend</div><div class="h">Marketing revenue</div>'+
+   BUCKETS.map(([k,l,sub],i)=>`<div class="lab">${l}${sub?`<small>${sub}</small>`:""}</div>
+   <div class="money"><span>$</span><input inputmode="decimal" id="s${i}"></div>
+   <div class="money"><span>$</span><input inputmode="decimal" id="r${i}"></div>`).join("")+
+   '<div class="lab" style="grid-column:1/-1">Notes (optional, shown as a footnote on the board)</div>'+
+   BUCKETS.map(([k,l],i)=>`<div class="lab" style="font-weight:400;color:var(--mute)">${l}</div><div style="grid-column:2/-1"><input id="n${i}" style="width:100%;background:#0C1524;color:var(--tx);border:1px solid var(--line);border-radius:10px;padding:9px" placeholder="e.g. account credits lowered spend"></div>`).join("");
+  document.querySelectorAll("input[inputmode]").forEach(i=>i.addEventListener("input",totals));
+}
+function fill(){
+  const e=ALL.months[$("#m").value]||null;
+  BUCKETS.forEach(([k],i)=>{
+    $("#s"+i).value=e?show(e.spend[k]):"";$("#r"+i).value=e?show(e.sheet_rev[k]):"";
+    $("#n"+i).value=e&&e.notes&&e.notes[k]||"";
+  });
+  $("#final").checked=!!(e&&e.final);
+  $("#status").textContent=e?("last saved by "+(e.by||"?").split("@")[0]+" · "+when(e.at)):"nothing entered for this month yet";
+  $("#msg").textContent="";totals();
+}
+function totals(){
+  let s=0,r=0;BUCKETS.forEach((_,i)=>{s+=Number(toNum($("#s"+i).value)||0);r+=Number(toNum($("#r"+i).value)||0)});
+  $("#tot").textContent=s||r?("Total spend $"+s.toLocaleString("en-US",{maximumFractionDigits:2})+" · total revenue $"+r.toLocaleString("en-US",{maximumFractionDigits:2})+(s?" · blended return "+(r/s).toFixed(2)+"x":"")):"";
+}
+async function save(){
+  const b=$("#save"),m=$("#msg");b.disabled=true;m.className="msg";m.textContent="Saving…";
+  try{
+    const spend={},rev={},notes={};
+    BUCKETS.forEach(([k],i)=>{spend[k]=toNum($("#s"+i).value);rev[k]=toNum($("#r"+i).value);notes[k]=$("#n"+i).value});
+    const j=await api("/api/marketing",{method:"POST",body:JSON.stringify({month:$("#m").value,spend,sheet_rev:rev,notes,final:$("#final").checked})});
+    ALL=await api("/api/marketing");fill();
+    m.textContent=j.final?"Saved ✓ — will show on the Marketing board within the hour.":"Saved ✓ (not final — the board won't show this month yet).";
+  }catch(e){m.className="msg err";m.textContent=e.message}
+  b.disabled=false;
+}
+(async()=>{
+  try{
+    const me=await api("/api/me");$("#who").textContent=me.email?("Signed in as "+me.email):"Signed in";
+    build();ALL=await api("/api/marketing");$("#m").onchange=fill;$("#save").onclick=save;fill();
+  }catch(e){$("#who").textContent=e.message;$("#who").className="who err"}
+})();
+</script></body></html>
